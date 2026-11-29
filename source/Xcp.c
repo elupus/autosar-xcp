@@ -1427,7 +1427,7 @@ static Std_ReturnType Xcp_CmdAllocDaq(uint8 pid, void* data, int len)
         daq->XcpParams.EventChannel = 0xFFFF; // Larger than allowed.
         daq->XcpOdtCount = 0;
         daq->XcpNextDaq = NULL;
-        if( i > 0 ) {
+        if( i > Xcp_Config.XcpMinDaq ) {
             (daq-1)->XcpNextDaq = daq;
         }
         daq++;
