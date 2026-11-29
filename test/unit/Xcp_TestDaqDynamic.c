@@ -125,6 +125,36 @@ static void Xcp_TestDaqDynamicMeasure(void** state)
     XCP_EXPECT_TX(0, 0x00, 0x01, 0x00, 0xA1, 0xA2, 0xB1);
 }
 
+static void Xcp_TestDaqDynamicNewEntriesAreEmpty(void** state)
+{
+    (void)state;
+    Xcp_TestDynamicInit();
+    Xcp_TestDynamicAllocList1();
+
+    /* bit offset unused, size 0, extension 0, address 0 */
+    XCP_EXCHANGE((DAQ_PTR(1, 0, 0)), XCP_PID_RES);
+    XCP_EXCHANGE((XCP_PID_CMD_DAQ_READ_DAQ),
+                 XCP_PID_RES, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
+    XCP_EXCHANGE((XCP_PID_CMD_DAQ_READ_DAQ),
+                 XCP_PID_RES, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
+}
+
+static void Xcp_TestDaqDynamicUnwrittenOdtIsNotSampled(void** state)
+{
+    (void)state;
+    Xcp_TestDynamicInit();
+    Xcp_TestDynamicAllocList1();
+
+    /* entries allocated but never written */
+    XCP_EXCHANGE((DAQ_MODE(1, 0)), XCP_PID_RES);
+    XCP_EXCHANGE((DAQ_START(1)), XCP_PID_RES, 0x00);
+
+    Xcp_TestClear();
+    Xcp_MainFunction_Channel(0);
+    Xcp_TestPump();
+    assert_int_equal(Xcp_TestTxCount(), 0);
+}
+
 static void Xcp_TestDaqDynamicAllocNeedsFree(void** state)
 {
     (void)state;
@@ -198,6 +228,8 @@ int main(void)
         cmocka_unit_test(Xcp_TestDaqDynamicProcessorInfo),
         cmocka_unit_test(Xcp_TestDaqDynamicAllocAfterPredefinedList),
         cmocka_unit_test(Xcp_TestDaqDynamicMeasure),
+        cmocka_unit_test(Xcp_TestDaqDynamicNewEntriesAreEmpty),
+        cmocka_unit_test(Xcp_TestDaqDynamicUnwrittenOdtIsNotSampled),
         cmocka_unit_test(Xcp_TestDaqDynamicAllocNeedsFree),
         cmocka_unit_test(Xcp_TestDaqDynamicAllocOdtNeedsAllocDaq),
         cmocka_unit_test(Xcp_TestDaqDynamicPredefinedListIsNotAllocated),
