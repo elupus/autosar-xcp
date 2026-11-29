@@ -1523,26 +1523,28 @@ static Std_ReturnType Xcp_CmdAllocOdtEntry(uint8 pid, void* data, int len)
     Xcp_OdtEntryType *newOdtEntry;
 
 
-    newOdtEntry = (Xcp_OdtEntryType*)malloc(sizeof(Xcp_OdtEntryType));
+    newOdtEntry = (Xcp_OdtEntryType*)calloc(1, sizeof(Xcp_OdtEntryType));
     if(newOdtEntry == 0){
         RETURN_ERROR(XCP_ERR_MEMORY_OVERFLOW,"Error, memory overflow");
     }
     newOdtEntry->XcpOdtEntryNumber = 0;
+    newOdtEntry->BitOffSet = 0xFF;
     newOdtEntry->XcpNextOdtEntry = NULL;
     Xcp_OdtEntryType *odtEntry = newOdtEntry;
     odt->XcpOdtEntry = newOdtEntry;
     for( uint8 i = 1 ; i < odtEntriesCount ; i++ ){
-        newOdtEntry = (Xcp_OdtEntryType*)malloc(sizeof(Xcp_OdtEntryType));
+        newOdtEntry = (Xcp_OdtEntryType*)calloc(1, sizeof(Xcp_OdtEntryType));
         if(newOdtEntry == 0){
             RETURN_ERROR(XCP_ERR_MEMORY_OVERFLOW,"Error, memory overflow");
         }
         newOdtEntry->XcpOdtEntryNumber = i;
+        newOdtEntry->BitOffSet = 0xFF;
         newOdtEntry->XcpNextOdtEntry = NULL;
         odtEntry->XcpNextOdtEntry = newOdtEntry;
         odtEntry = newOdtEntry;
     }
     odt->XcpOdtEntriesCount = odtEntriesCount;
-    odt->XcpOdtEntriesValid = odtEntriesCount;
+    odt->XcpOdtEntriesValid = 0;
     Xcp_DaqState.dyn = XCP_DYNAMIC_STATE_ALLOC_ODT_ENTRY;
     RETURN_SUCCESS();
 }
