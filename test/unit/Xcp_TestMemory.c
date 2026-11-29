@@ -176,6 +176,101 @@ static void Xcp_TestMemoryBuildChecksumWithoutMta(void** state)
                  XCP_PID_ERR, XCP_ERR_OUT_OF_RANGE);
 }
 
+/* MODIFY_BITS on the 32 bit value at the MTA:
+ * A = (A & ~((uint32)(uint16)~MA << S)) ^ ((uint32)MX << S)  */
+#define MODIFY_BITS(s, ma, mx) XCP_PID_CMD_CAL_MODIFY_BITS, (s), (ma) & 0xFF, (ma) >> 8, (mx) & 0xFF, (mx) >> 8
+
+static uint32_t Xcp_TestModifyBits(uint32_t value, uint8_t s, uint16_t ma, uint16_t mx)
+{
+    memcpy(g_XcpDebugMemory + 0x40, &value, sizeof(value));
+    XCP_EXCHANGE((MTA_DEBUG(0x40)), XCP_PID_RES);
+    XCP_EXCHANGE((MODIFY_BITS(s, ma, mx)), XCP_PID_RES);
+    memcpy(&value, g_XcpDebugMemory + 0x40, sizeof(value));
+    return value;
+}
+
+static void Xcp_TestMemoryModifyBitsClears(void** state)
+{
+    (void)state;
+    Xcp_TestInit();
+    Xcp_TestConnect();
+
+    /* a 0 in the AND mask clears the bit */
+    assert_int_equal(Xcp_TestModifyBits(0xFFFFFFFFu, 0, 0xFF00, 0x0000), 0xFFFFFF00u);
+}
+
+static void Xcp_TestMemoryModifyBitsToggles(void** state)
+{
+    (void)state;
+    Xcp_TestInit();
+    Xcp_TestConnect();
+
+    /* a 1 in the XOR mask toggles the bit, both masks shifted by S */
+    assert_int_equal(Xcp_TestModifyBits(0x12345678u, 8, 0xFFFF, 0x00F0), 0x1234A678u);
+}
+
+static void Xcp_TestMemoryModifyBitsUpperHalf(void** state)
+{
+    (void)state;
+    Xcp_TestInit();
+    Xcp_TestConnect();
+
+    assert_int_equal(Xcp_TestModifyBits(0x00000000u, 16, 0xFFFF, 0xABCD), 0xABCD0000u);
+    assert_int_equal(Xcp_TestModifyBits(0xFFFFFFFFu, 16, 0x00FF, 0x0000), 0x00FFFFFFu);
+}
+
+static void Xcp_TestMemoryModifyBitsClearsAndToggles(void** state)
+{
+    (void)state;
+    Xcp_TestInit();
+    Xcp_TestConnect();
+
+    /* clear bits 8..11, toggle bit 4 */
+    assert_int_equal(Xcp_TestModifyBits(0xFFFFFFFFu, 4, 0xFF0F, 0x0001), 0xFFFFF0EFu);
+}
+
+static void Xcp_TestMemoryModifyBitsKeepsMta(void** state)
+{
+    (void)state;
+    Xcp_TestInit();
+    Xcp_TestConnect();
+
+    Xcp_TestModifyBits(0x00000000u, 0, 0xFFFF, 0x1234);
+
+    /* the MTA still points at the value */
+    XCP_EXCHANGE((XCP_PID_CMD_STD_UPLOAD, 0x04), XCP_PID_RES, 0x34, 0x12, 0x00, 0x00);
+}
+
+static void Xcp_TestMemoryModifyBitsWithoutMta(void** state)
+{
+    (void)state;
+    Xcp_TestInit();
+    Xcp_TestConnect();
+
+    XCP_EXCHANGE((MODIFY_BITS(0, 0xFFFF, 0x0001)), XCP_PID_ERR, XCP_ERR_OUT_OF_RANGE);
+}
+
+static void Xcp_TestMemoryModifyBitsInvalidShift(void** state)
+{
+    (void)state;
+    Xcp_TestInit();
+    Xcp_TestConnect();
+
+    XCP_EXCHANGE((MTA_DEBUG(0x40)), XCP_PID_RES);
+    XCP_EXCHANGE((MODIFY_BITS(32, 0xFFFF, 0x0001)), XCP_PID_ERR, XCP_ERR_OUT_OF_RANGE);
+}
+
+static void Xcp_TestMemoryModifyBitsReadOnly(void** state)
+{
+    (void)state;
+    Xcp_TestInit();
+    Xcp_TestConnect();
+
+    XCP_EXCHANGE((XCP_PID_CMD_STD_SET_MTA, 0x00, 0x00, XCP_MTA_EXTENSION_FLASH, 0x40, 0x00, 0x00, 0x00),
+                 XCP_PID_RES);
+    XCP_EXCHANGE((MODIFY_BITS(0, 0xFFFF, 0x0001)), XCP_PID_ERR, XCP_ERR_OUT_OF_RANGE);
+}
+
 int main(void)
 {
     const struct CMUnitTest tests[] = {
@@ -192,6 +287,14 @@ int main(void)
         cmocka_unit_test(Xcp_TestMemoryBuildChecksum),
         cmocka_unit_test(Xcp_TestMemoryBuildChecksumWraps),
         cmocka_unit_test(Xcp_TestMemoryBuildChecksumWithoutMta),
+        cmocka_unit_test(Xcp_TestMemoryModifyBitsClears),
+        cmocka_unit_test(Xcp_TestMemoryModifyBitsToggles),
+        cmocka_unit_test(Xcp_TestMemoryModifyBitsUpperHalf),
+        cmocka_unit_test(Xcp_TestMemoryModifyBitsClearsAndToggles),
+        cmocka_unit_test(Xcp_TestMemoryModifyBitsKeepsMta),
+        cmocka_unit_test(Xcp_TestMemoryModifyBitsWithoutMta),
+        cmocka_unit_test(Xcp_TestMemoryModifyBitsInvalidShift),
+        cmocka_unit_test(Xcp_TestMemoryModifyBitsReadOnly),
     };
     return Xcp_TestRun(tests, sizeof(tests) / sizeof(tests[0])) ? 1 : 0;
 }

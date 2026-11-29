@@ -671,6 +671,34 @@ static Std_ReturnType Xcp_CmdDownload(uint8 pid, void* data, int len)
     RETURN_SUCCESS();
 }
 
+static Std_ReturnType Xcp_CmdModifyBits(uint8 pid, void* data, int len)
+{
+    uint8  shift    = Xcp_GetU8 (data, 0);
+    uint16 mask_and = Xcp_GetU16(data, 1);
+    uint16 mask_xor = Xcp_GetU16(data, 3);
+    uint8  value[4];
+
+    if(!Xcp_Mta.read || !Xcp_Mta.write) {
+        RETURN_ERROR(XCP_ERR_OUT_OF_RANGE, "Xcp_CmdModifyBits - Mta not inited\n");
+    }
+
+    if(shift > 31) {
+        RETURN_ERROR(XCP_ERR_OUT_OF_RANGE, "Xcp_CmdModifyBits - invalid shift %u\n", shift);
+    }
+
+    Xcp_MtaType mta = Xcp_Mta;
+    Xcp_MtaRead(&mta, value, sizeof(value));
+
+    uint32 a = Xcp_GetU32(value, 0);
+    a = (a & ~((uint32)(uint16)~mask_and << shift)) ^ ((uint32)mask_xor << shift);
+    Xcp_SetU32(value, 0, a);
+
+    mta = Xcp_Mta;
+    Xcp_MtaWrite(&mta, value, sizeof(value));
+    Xcp_MtaFlush(&mta);
+    RETURN_SUCCESS();
+}
+
 static uint32 Xcp_CmdBuildChecksum_Add11(uint32 block)
 {
     uint8 res  = 0;
@@ -1801,6 +1829,7 @@ static Xcp_CmdListType Xcp_CmdList[256] = {
 #if(XCP_FEATURE_BLOCKMODE)
   , [XCP_PID_CMD_CAL_DOWNLOAD_NEXT]           = { .fun = Xcp_CmdDownload            , .len = 3, .lock = XCP_PROTECT_CALPAG }
 #endif
+  , [XCP_PID_CMD_CAL_MODIFY_BITS]             = { .fun = Xcp_CmdModifyBits          , .len = 6, .lock = XCP_PROTECT_CALPAG }
   , [XCP_PID_CMD_DAQ_CLEAR_DAQ_LIST]          = { .fun = Xcp_CmdClearDaqList        , .len = 3, .lock = XCP_PROTECT_DAQ }
   , [XCP_PID_CMD_DAQ_SET_DAQ_PTR]			  = { .fun = Xcp_CmdSetDaqPtr         	, .len = 5, .lock = XCP_PROTECT_DAQ }
   , [XCP_PID_CMD_DAQ_WRITE_DAQ]               = { .fun = Xcp_CmdWriteDaq            , .len = 7, .lock = XCP_PROTECT_DAQ }
