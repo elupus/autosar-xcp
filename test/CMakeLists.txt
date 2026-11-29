@@ -18,37 +18,37 @@ if(NOT TARGET cmocka::cmocka)
     add_library(cmocka::cmocka ALIAS cmocka)
 endif()
 
-# The module under test is built once per transport, against the test stubs
-# and the configuration in test/cfg/<transport>. The sources come from the xcp
-# interface libraries. For each transport this gives:
-#   xcp_under_test_<t>   the module
-#   xcp_debug_check_<t>  the same sources with debug output enabled. XCP_DEBUG()
+# The module under test is built once per variant: a configuration in
+# test/cfg/<variant> and a transport, against the test stubs. The sources come
+# from the xcp interface libraries. For each variant this gives:
+#   xcp_under_test_<v>   the module
+#   xcp_debug_check_<v>  the same sources with debug output enabled. XCP_DEBUG()
 #                        discards its arguments when disabled, so this is what
 #                        catches broken debug messages.
-#   xcp_harness_<t>      the fake lower layer and helpers the tests use
-function(xcp_add_transport transport)
-    set(cfg ${CMAKE_CURRENT_SOURCE_DIR}/cfg/${transport})
+#   xcp_harness_<v>      the fake lower layer and helpers the tests use
+function(xcp_add_variant variant transport)
+    set(cfg ${CMAKE_CURRENT_SOURCE_DIR}/cfg/${variant})
     set(stubs ${CMAKE_CURRENT_SOURCE_DIR}/stubs)
 
-    add_library(xcp_under_test_${transport} STATIC)
-    target_link_libraries(xcp_under_test_${transport} PUBLIC xcp::core xcp::${transport})
-    target_include_directories(xcp_under_test_${transport} PUBLIC ${cfg} ${stubs})
-    target_compile_options(xcp_under_test_${transport} PRIVATE -Wall -Wextra -Wno-unused-parameter)
+    add_library(xcp_under_test_${variant} STATIC)
+    target_link_libraries(xcp_under_test_${variant} PUBLIC xcp::core xcp::${transport})
+    target_include_directories(xcp_under_test_${variant} PUBLIC ${cfg} ${stubs})
+    target_compile_options(xcp_under_test_${variant} PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
-    add_library(xcp_debug_check_${transport} OBJECT)
-    target_link_libraries(xcp_debug_check_${transport} PRIVATE xcp::core xcp::${transport})
-    target_include_directories(xcp_debug_check_${transport} PRIVATE ${cfg} ${stubs})
-    target_compile_definitions(xcp_debug_check_${transport} PRIVATE XCP_DEBUG_FN=printf)
-    target_compile_options(xcp_debug_check_${transport} PRIVATE -include stdio.h
+    add_library(xcp_debug_check_${variant} OBJECT)
+    target_link_libraries(xcp_debug_check_${variant} PRIVATE xcp::core xcp::${transport})
+    target_include_directories(xcp_debug_check_${variant} PRIVATE ${cfg} ${stubs})
+    target_compile_definitions(xcp_debug_check_${variant} PRIVATE XCP_DEBUG_FN=printf)
+    target_compile_options(xcp_debug_check_${variant} PRIVATE -include stdio.h
         -Wformat=2 -Werror=format -Werror=implicit-function-declaration -Werror=implicit-int)
 
-    add_library(xcp_harness_${transport} STATIC harness/Xcp_Test.c)
-    target_include_directories(xcp_harness_${transport} PUBLIC harness)
-    target_link_libraries(xcp_harness_${transport} PUBLIC xcp_under_test_${transport} cmocka::cmocka)
-    target_compile_options(xcp_harness_${transport} PRIVATE -Wall -Wextra)
+    add_library(xcp_harness_${variant} STATIC harness/Xcp_Test.c)
+    target_include_directories(xcp_harness_${variant} PUBLIC harness)
+    target_link_libraries(xcp_harness_${variant} PUBLIC xcp_under_test_${variant} cmocka::cmocka)
+    target_compile_options(xcp_harness_${variant} PRIVATE -Wall -Wextra)
 
     if(XCP_TEST_SANITIZE)
-        foreach(t xcp_under_test_${transport} xcp_harness_${transport})
+        foreach(t xcp_under_test_${variant} xcp_harness_${variant})
             # Undefined behaviour is fatal. Misaligned access and division by
             # zero are silently accepted on some hosts but fault or trap on
             # others, and should fail the same way everywhere.
@@ -60,17 +60,18 @@ function(xcp_add_transport transport)
     endif()
 endfunction()
 
-xcp_add_transport(can)
-xcp_add_transport(eth)
+xcp_add_variant(can     can)
+xcp_add_variant(eth     eth)
+xcp_add_variant(can_dyn can)   # dynamic DAQ configuration
 
-# xcp_add_test(<name> [eth]) builds unit/<name>.c against a transport, CAN by default
+# xcp_add_test(<name> [variant]) builds unit/<name>.c against a variant, can by default
 function(xcp_add_test name)
-    set(transport can)
+    set(variant can)
     if(ARGC GREATER 1)
-        set(transport ${ARGV1})
+        set(variant ${ARGV1})
     endif()
     add_executable(${name} unit/${name}.c)
-    target_link_libraries(${name} PRIVATE xcp_harness_${transport})
+    target_link_libraries(${name} PRIVATE xcp_harness_${variant})
     target_compile_options(${name} PRIVATE -Wall -Wextra)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -83,3 +84,4 @@ xcp_add_test(Xcp_TestDaq)
 xcp_add_test(Xcp_TestByteStream)
 xcp_add_test(Xcp_TestCan can)
 xcp_add_test(Xcp_TestEth eth)
+xcp_add_test(Xcp_TestDaqDynamic can_dyn)
