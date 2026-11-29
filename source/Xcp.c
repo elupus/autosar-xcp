@@ -594,6 +594,26 @@ static Std_ReturnType Xcp_CmdShortUpload(uint8 pid, void* data, int len)
     return E_OK;
 }
 
+static Std_ReturnType Xcp_CmdShortDownload(uint8 pid, void* data, int len)
+{
+    uint8  count = Xcp_GetU8 (data, 0);
+    uint8  ext   = Xcp_GetU8 (data, 2);
+    uint32 addr  = Xcp_GetU32(data, 3);
+
+    if(count > XCP_MAX_CTO - 8 || count + 7 > len) {
+        RETURN_ERROR(XCP_ERR_CMD_SYNTAX, "Xcp_CmdShortDownload - invalid length %u\n", count);
+    }
+
+    Xcp_MtaInit(&Xcp_Mta, addr, ext);
+    if(Xcp_Mta.write == NULL) {
+        RETURN_ERROR(XCP_ERR_CMD_SYNTAX, "Xcp_CmdShortDownload - invalid memory address\n");
+    }
+
+    Xcp_MtaWrite(&Xcp_Mta, (uint8*)data + 7, count);
+    Xcp_MtaFlush(&Xcp_Mta);
+    RETURN_SUCCESS();
+}
+
 static Std_ReturnType Xcp_CmdSetMTA(uint8 pid, void* data, int len)
 {
     int ext = Xcp_GetU8(data, 2);
@@ -1776,6 +1796,7 @@ static Xcp_CmdListType Xcp_CmdList[256] = {
   , [XCP_PID_CMD_PAG_GET_PAG_PROCESSOR_INFO]  = { .fun = Xcp_CmdGetPagProcessorInfo , .len = 0, .lock = XCP_PROTECT_CALPAG }
   , [XCP_PID_CMD_PAG_GET_SEGMENT_INFO]        = { .fun = Xcp_CmdGetSegmentInfo      , .len = 3, .lock = XCP_PROTECT_CALPAG }
 #endif // XCP_FEATURE_CALPAG
+  , [XCP_PID_CMD_CAL_SHORT_DOWNLOAD]          = { .fun = Xcp_CmdShortDownload       , .len = 8, .lock = XCP_PROTECT_CALPAG }
   , [XCP_PID_CMD_CAL_DOWNLOAD]                = { .fun = Xcp_CmdDownload            , .len = 3, .lock = XCP_PROTECT_CALPAG }
 #if(XCP_FEATURE_BLOCKMODE)
   , [XCP_PID_CMD_CAL_DOWNLOAD_NEXT]           = { .fun = Xcp_CmdDownload            , .len = 3, .lock = XCP_PROTECT_CALPAG }
