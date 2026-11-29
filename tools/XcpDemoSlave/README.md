@@ -36,12 +36,21 @@ can address them with small offsets also on a 64 bit host:
 
 | Address | Type | Signal |
 |---|---|---|
-| `0x00` | F32 | sine, 1 Hz |
-| `0x04` | F32 | cosine, 1 Hz |
+| `0x00` | F32 | sine, amplitude × sin at frequency |
+| `0x04` | F32 | cosine, amplitude × cos at frequency |
 | `0x08` | U16 | sawtooth, 0 to 1000 over 2 s |
 | `0x0A` | U8 | square, 0.5 Hz |
 | `0x0C` | U32 | counter, +1 per 10 ms |
-| `0x10` | F32 | temperature, random walk around 40 |
+| `0x10` | F32 | temperature, random walk around the setpoint |
+
+Parameters a master can calibrate, by writing them with SET_MTA and DOWNLOAD in the same
+address extension:
+
+| Address | Type | Parameter | Default |
+|---|---|---|---|
+| `0x20` | F32 | amplitude of sine and cosine | 1.0 |
+| `0x24` | F32 | frequency of sine and cosine in Hz | 1.0 |
+| `0x28` | F32 | temperature setpoint | 40.0 |
 
 The signals are updated on every 10 ms event, and the DAQ timestamps are the time the signals
 were computed for.

@@ -9,12 +9,18 @@
  * 0xFF), where a master addresses them with small offsets also on a 64 bit
  * host:
  *
- *   0x00 F32 sine         1 Hz
- *   0x04 F32 cosine       1 Hz
+ *   0x00 F32 sine         amplitude * sin, at frequency
+ *   0x04 F32 cosine       amplitude * cos, at frequency
  *   0x08 U16 sawtooth     0 .. 1000 over 2 s
  *   0x0A U8  square       0 / 1 at 0.5 Hz
  *   0x0C U32 counter      +1 per 10 ms
- *   0x10 F32 temperature  slow random walk around 40
+ *   0x10 F32 temperature  slow random walk around the setpoint
+ *
+ * and the parameters a master can calibrate (write) to change them:
+ *
+ *   0x20 F32 amplitude    1.0
+ *   0x24 F32 frequency    1.0 Hz
+ *   0x28 F32 setpoint     40.0
  *
  * Event channel 0 ("10ms") and 1 ("100ms") trigger DAQ.
  *
@@ -49,6 +55,10 @@
 #define XCP_DEMO_SQUARE       0x0A
 #define XCP_DEMO_COUNTER      0x0C
 #define XCP_DEMO_TEMPERATURE  0x10
+
+#define XCP_DEMO_AMPLITUDE    0x20
+#define XCP_DEMO_FREQUENCY    0x24
+#define XCP_DEMO_SETPOINT     0x28
 
 extern uint8_t g_XcpDebugMemory[1024];
 
@@ -128,19 +138,42 @@ static void Xcp_DemoPut(unsigned offset, const void* value, size_t size)
     memcpy(g_XcpDebugMemory + offset, value, size);
 }
 
+static float Xcp_DemoGetF32(unsigned offset)
+{
+    float value;
+    memcpy(&value, g_XcpDebugMemory + offset, sizeof(value));
+    return value;
+}
+
+static void Xcp_DemoInitParameters(void)
+{
+    float amplitude = 1.0f, frequency = 1.0f, setpoint = 40.0f;
+    Xcp_DemoPut(XCP_DEMO_AMPLITUDE, &amplitude, sizeof(amplitude));
+    Xcp_DemoPut(XCP_DEMO_FREQUENCY, &frequency, sizeof(frequency));
+    Xcp_DemoPut(XCP_DEMO_SETPOINT,  &setpoint,  sizeof(setpoint));
+}
+
+/* Called every 10 ms */
 static void Xcp_DemoUpdateSignals(uint64_t ms)
 {
     static uint32 counter;
     static float  temperature = 40.0f;
+    static double phase;
 
-    double t      = (double)ms / 1000.0;
-    float  sine   = (float)sin(2.0 * M_PI * t);
-    float  cosine = (float)cos(2.0 * M_PI * t);
+    float amplitude = Xcp_DemoGetF32(XCP_DEMO_AMPLITUDE);
+    float frequency = Xcp_DemoGetF32(XCP_DEMO_FREQUENCY);
+    float setpoint  = Xcp_DemoGetF32(XCP_DEMO_SETPOINT);
+
+    /* accumulate the phase so a new frequency continues the wave */
+    phase = fmod(phase + 2.0 * M_PI * frequency * 0.010, 2.0 * M_PI);
+
+    float  sine   = amplitude * (float)sin(phase);
+    float  cosine = amplitude * (float)cos(phase);
     uint16 saw    = (uint16)((ms % 2000u) / 2u);
     uint8  square = (uint8)((ms / 1000u) % 2u);
 
     temperature += ((float)rand() / (float)RAND_MAX - 0.5f) * 0.2f;
-    temperature += (40.0f - temperature) * 0.01f;
+    temperature += (setpoint - temperature) * 0.01f;
     counter++;
 
     Xcp_DemoPut(XCP_DEMO_SINE,        &sine,        sizeof(sine));
@@ -212,6 +245,7 @@ int main(int argc, char** argv)
     signal(SIGINT,  Xcp_DemoStop);
     signal(SIGTERM, Xcp_DemoStop);
 
+    Xcp_DemoInitParameters();
     Xcp_Init(&Xcp_DemoConfig);
     printf("XCP demo slave on UDP port %d, signals in address extension 0xFF\n", port);
     fflush(stdout);
